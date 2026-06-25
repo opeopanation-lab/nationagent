@@ -4,15 +4,18 @@ import { withSentryConfig } from "@sentry/nextjs";
 // to a timestamp so dev never serves a stale SW.
 const BUILD_ID = process.env.SENTRY_RELEASE || process.env.GIT_COMMIT || String(Date.now());
 
-// Netlify's Next.js runtime bundles functions itself — `standalone` output
-// confuses it. Anywhere else (Docker, Render, Fly, bare metal) we want
-// standalone so the resulting image is tiny and self-contained.
+// Different hosts want different output modes:
+//   - Netlify: their Next.js runtime bundles functions itself — `standalone` confuses it.
+//   - Vercel:  they auto-detect; `standalone` is harmless but unnecessary.
+//   - Docker / Render / Fly / bare metal: we want `standalone` for tiny self-contained images.
 const isNetlify = !!process.env.NETLIFY;
+const isVercel  = !!process.env.VERCEL;
+const skipStandalone = isNetlify || isVercel;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  output: isNetlify ? undefined : "standalone",
+  output: skipStandalone ? undefined : "standalone",
   poweredByHeader: false,
   compress: true,
   env: {

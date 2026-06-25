@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node scripts/select-prisma-schema.mjs && prisma generate && prisma migrate deploy && next build",
+  "framework": "nextjs",
+  "env": {
+    "ENABLE_SCHEDULER":  "false",
+    "RUN_WORKER_IN_WEB": "false"
+  },
+  "build": {
+    "env": {
+      "ENABLE_SCHEDULER":  "false",
+      "RUN_WORKER_IN_WEB": "false"
+    }
+  },
+  "functions": {
+    "app/api/**/route.ts": { "maxDuration": 30 }
+  },
+  "regions": ["iad1"],
+  "_comment_env_vars": "Set these in Vercel project settings (Settings -> Environment Variables):  DATABASE_URL = your Neon postgres URL,  AUTH_SECRET = a 64-char hex string"
+}

@@ -4,6 +4,19 @@ Your personal AI operator — a production-ready full-stack app for tasks, chat 
 
 [![status](https://img.shields.io/badge/status-production%20ready-22c55e)]() [![license](https://img.shields.io/badge/license-MIT-7c5cff)]()
 
+## 🚀 Deploy to a free host in one click
+
+| Host | Click | What you get |
+|---|---|---|
+| **Vercel** (recommended for Next.js) | [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fopeopanation-lab%2Fnationagent&env=DATABASE_URL,AUTH_SECRET&envDescription=DATABASE_URL%20is%20a%20Postgres%20URL%20%28Neon%20free%20tier%20works%29.%20AUTH_SECRET%20is%20a%2064-char%20hex%20string.&envLink=https%3A%2F%2Fgithub.com%2Fopeopanation-lab%2Fnationagent%23environment&project-name=nationagent&repository-name=nationagent) | Permanent `*.vercel.app` URL, no sleep, auto-deploy on `git push` |
+| **Netlify** | [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/opeopanation-lab/nationagent) | Permanent `*.netlify.app` URL, no sleep, auto-deploy on `git push` |
+| **Render** | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/opeopanation-lab/nationagent) | Permanent `*.onrender.com` URL, sleeps after 15 min idle |
+| **Railway** | [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/new/template?template=https%3A%2F%2Fgithub.com%2Fopeopanation-lab%2Fnationagent) | Permanent `*.up.railway.app` URL, $5 trial credit |
+
+You need a Postgres URL — get one free at **[neon.tech](https://neon.tech)** (no card required), copy the connection string, paste as `DATABASE_URL` when the deploy host asks for env vars.
+
+Generate `AUTH_SECRET` with: `openssl rand -hex 32`
+
 ```
 ┌────────────────────────────────────────────┐
 │  Auth · Chat · Tasks · Notes · Shell       │
