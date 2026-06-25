@@ -63,7 +63,7 @@
     "@vitejs/plugin-react": "^6.0.3",
     "@vitest/coverage-v8": "^4.1.9",
     "@vitest/ui": "^4.1.9",
-    "autoprefixer": "^10.4.20",
+    "autoprefixer": "^10.5.2",
     "eslint": "^8",
     "eslint-config-next": "14.2.15",
     "happy-dom": "^20.10.6",
