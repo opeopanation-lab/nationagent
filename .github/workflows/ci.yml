@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+# Cancel in-progress runs on the same ref
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20"
+  # Test env (also used by some build steps)
+  DATABASE_URL: "file:./prisma/test.db"
+  AUTH_SECRET: "ci-secret-thats-definitely-longer-than-32-chars-okay"
+  NODE_ENV: "test"
+
+jobs:
+  # ─────────────────────────── Lint + Typecheck ───────────────────────────
+  quality:
+    name: Lint + Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint -- --max-warnings 0
+
+  # ─────────────────────────── Test ───────────────────────────
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20", "22"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - name: Run tests with coverage
+        run: npm run test:coverage
+      - name: Upload coverage artifact
+        if: matrix.node == '20'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+
+  # ─────────────────────────── Test on Postgres + pgvector ───────────────────────────
+  test-postgres:
+    name: Test (Postgres + pgvector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [quality]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: nationagent
+          POSTGRES_PASSWORD: na
+          POSTGRES_DB: nationagent
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nationagent -d nationagent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: "postgresql://nationagent:na@localhost:5432/nationagent?schema=public"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Enable pgvector extension
+        run: |
+          PGPASSWORD=na psql -h localhost -U nationagent -d nationagent -c "CREATE EXTENSION IF NOT EXISTS vector;"
+          PGPASSWORD=na psql -h localhost -U nationagent -d nationagent -c "SELECT extname, extversion FROM pg_extension WHERE extname='vector';"
+      - name: Select Postgres schema + generate client
+        run: node scripts/select-prisma-schema.mjs
+      - name: Migrate
+        run: npx prisma migrate deploy
+      - name: Run full test suite against Postgres
+        run: npx vitest run
+      - name: Verify the pgvector integration tests actually ran (not silently skipped)
+        run: npx vitest run tests/pgvector-integration.test.ts --reporter=verbose 2>&1 | tee /tmp/pgv.log
+      - name: Assert at least 6 pgvector-integration tests passed
+        run: |
+          if ! grep -E "Tests +\\| +[0-9]+ +passed" /tmp/pgv.log | grep -E "[6-9] passed|[1-9][0-9]+ passed"; then
+            echo "Expected ≥6 pgvector integration tests to pass"
+            cat /tmp/pgv.log
+            exit 1
+          fi
+
+  # ─────────────────────────── Build ───────────────────────────
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [quality, test, test-postgres]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - name: Run prod build
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+  # ─────────────────────────── Docker ───────────────────────────
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [quality, test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: nationagent:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test container
+        run: |
+          docker run -d --name na \
+            -e AUTH_SECRET="$AUTH_SECRET" \
+            -e DATABASE_URL="file:/data/test.db" \
+            -e NODE_ENV=production \
+            -p 3000:3000 \
+            nationagent:ci
+          # Wait for /api/health
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then
+              echo "✓ container healthy"
+              docker logs na | tail -20
+              docker rm -f na
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "✗ container failed to become healthy"
+          docker logs na
+          docker rm -f na
+          exit 1
+
+  # ─────────────────────────── Security scan ───────────────────────────
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # Fail only on high/critical so transitive low-sev noise doesn't block PRs
+      - run: npm audit --omit=dev --audit-level=high
