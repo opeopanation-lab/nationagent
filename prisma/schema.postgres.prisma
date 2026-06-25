@@ -1,0 +1,297 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  name            String
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  createdAt       DateTime @default(now())
+
+  tasks        Task[]
+  automations  Automation[]
+  chats        Chat[]
+  shellRuns    ShellRun[]
+  apiKeys      ApiKey[]
+  notes        Note[]
+  installs     ConnectorInstall[]
+  invocations  Invocation[]
+  oauth        OAuthAccount[]
+  jobRuns      JobRun[]
+  authTokens   AuthToken[]
+  marketApps   MarketplaceApp[]
+  webhooks     WebhookEndpoint[]
+  webhookDeliveries WebhookDelivery[]
+}
+
+// Short-lived single-use tokens for email verification + password reset.
+// Token VALUE is never stored — we store its SHA-256 only.
+model AuthToken {
+  id        String   @id @default(cuid())
+  userId    String
+  purpose   String   // "verify_email" | "reset_password"
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, purpose])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  status      String   @default("todo")
+  priority    String   @default("med")
+  dueAt       DateTime?
+  tags        String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model Automation {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  /// Cron expression OR "webhook:<endpointId>" reference
+  trigger     String
+  action      String
+  payload     String
+  enabled     Boolean  @default(true)
+  maxAttempts Int      @default(3)
+  lastRunAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobRuns     JobRun[]
+  @@index([userId])
+  @@index([trigger])
+}
+
+model Chat {
+  id        String     @id @default(cuid())
+  userId    String
+  title     String
+  model     String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  @@index([userId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  chatId    String
+  role      String
+  content   String
+  createdAt DateTime @default(now())
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  @@index([chatId])
+}
+
+model ShellRun {
+  id         String   @id @default(cuid())
+  userId     String
+  command    String
+  cwd        String   @default("~")
+  exitCode   Int      @default(0)
+  stdout     String   @default("")
+  stderr     String   @default("")
+  durationMs Int      @default(0)
+  source     String   @default("local")
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model ApiKey {
+  id        String   @id @default(cuid())
+  userId    String
+  provider  String
+  label     String
+  keyMasked String
+  keyCipher String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, provider, label])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String   @default("")
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  embeddings NoteEmbedding[]
+  @@index([userId])
+}
+
+// Community-published connector manifests installed by the user.
+// Manifests are pure-data (no remote JS). Each action is an HTTP request template.
+model MarketplaceApp {
+  id          String   @id @default(cuid())
+  userId      String
+  slug        String   // local slug derived from manifest
+  manifestUrl String
+  manifest    String   // raw JSON
+  enabled     Boolean  @default(true)
+  installedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, slug])
+  @@index([userId])
+}
+
+// User-owned webhook endpoint. POST <publicUrl>/api/webhooks/<id> with the right
+// HMAC signature to trigger every automation whose trigger == "webhook:<id>".
+model WebhookEndpoint {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  /// Encrypted at rest. Used to compute HMAC-SHA256 over the body.
+  secretCipher String
+  enabled     Boolean  @default(true)
+  lastSeenAt  DateTime?
+  hitCount    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries  WebhookDelivery[]
+  @@index([userId])
+}
+
+// Audit log of incoming webhook hits.
+model WebhookDelivery {
+  id          String   @id @default(cuid())
+  userId      String
+  endpointId  String?
+  status      String   // "ok" | "unauthorized" | "disabled" | "no_match" | "error"
+  ip          String   @default("")
+  signature   String   @default("")
+  payload     String   @default("")  // first 4kb of body
+  matchedAutomations Int   @default(0)
+  enqueuedJobRunIds  String @default("")  // comma-separated for quick UI display
+  error       String   @default("")
+  createdAt   DateTime @default(now())
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint    WebhookEndpoint?  @relation(fields: [endpointId], references: [id], onDelete: SetNull)
+  @@index([userId, createdAt])
+  @@index([endpointId])
+}
+
+// Chunked vector embeddings for semantic search ("RAG over notes").
+// One row per chunk. `vector` is a JSON-encoded Float32Array; for big
+// datasets the runtime additionally registers a sqlite-vec virtual table.
+model NoteEmbedding {
+  id        String   @id @default(cuid())
+  userId    String
+  noteId    String
+  chunkIdx  Int
+  text      String   // the chunk source text
+  vector    String   // JSON array of floats (kept for portability + audit)
+  /// pgvector column — populated alongside `vector` on Postgres; queried via raw SQL with the <=> cosine-distance operator.
+  /// Only present on the Postgres datasource. Type is declared `Unsupported` because Prisma has no first-class pgvector binding,
+  /// but raw SQL migrations install the extension and the per-dimension ivfflat indexes that make ANN search O(log n).
+  embedding Unsupported("vector")? @map("embedding")
+  model     String   // embedding model used (e.g. "openai/text-embedding-3-small")
+  dim       Int      // vector dimension
+  createdAt DateTime @default(now())
+  note      Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([noteId])
+  @@index([userId, model, dim])
+}
+
+// App Store installs: connectors, skills, tools
+model ConnectorInstall {
+  id          String   @id @default(cuid())
+  userId      String
+  slug        String   // catalog slug, e.g. "github", "slack", "termux"
+  kind        String   // "connector" | "skill" | "tool"
+  enabled     Boolean  @default(true)
+  configCipher String  @default("") // encrypted JSON blob with credentials/options
+  installedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, slug])
+  @@index([userId])
+}
+
+model Invocation {
+  id        String   @id @default(cuid())
+  userId    String
+  slug      String   // connector / skill / tool slug
+  action    String   // operation called
+  input     String   // JSON
+  output    String   // JSON
+  ok        Boolean
+  ms        Int      @default(0)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, slug])
+}
+
+// Record of every automation execution attempt (success, failure, retry).
+// Persisted for the UI even when BullMQ keeps its own ephemeral history.
+model JobRun {
+  id           String   @id @default(cuid())
+  userId       String
+  automationId String?
+  queue        String   // "automation" | "manual" | etc.
+  name         String   // human label
+  payload      String   @default("")
+  status       String   // "queued" | "running" | "completed" | "failed" | "dlq"
+  attempt      Int      @default(1)
+  maxAttempts  Int      @default(1)
+  summary      String   @default("")
+  error        String   @default("")
+  ms           Int      @default(0)
+  source       String   @default("local") // "local" (in-process) | "bullmq"
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  automation  Automation? @relation(fields: [automationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([automationId])
+  @@index([status])
+}
+
+// OAuth account linked to a connector slug (one per user+slug).
+// Tokens are AES-256-GCM encrypted at rest.
+model OAuthAccount {
+  id              String    @id @default(cuid())
+  userId          String
+  slug            String    // catalog slug e.g. "github"
+  providerAccountId String? // remote user id (e.g. github login or numeric id)
+  accountLabel    String?   // human-readable label e.g. "@alice"
+  scope           String    @default("")
+  accessTokenCipher  String
+  refreshTokenCipher String  @default("")
+  expiresAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, slug])
+  @@index([userId])
+}

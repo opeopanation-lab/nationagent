@@ -1,0 +1,74 @@
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: "file:/data/nationagent.db"
+  AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required - generate with: openssl rand -hex 32}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  TRUST_PROXY: ${TRUST_PROXY:-false}
+  RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-120}
+  AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
+  SHELL_ALLOW_UNRESTRICTED: ${SHELL_ALLOW_UNRESTRICTED:-false}
+  SHELL_TIMEOUT_MS: ${SHELL_TIMEOUT_MS:-15000}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  OLLAMA_URL: ${OLLAMA_URL:-}
+  ADB_HOST: ${ADB_HOST:-}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+  JOB_QUEUE_CONCURRENCY: ${JOB_QUEUE_CONCURRENCY:-5}
+  JOB_DEFAULT_MAX_ATTEMPTS: ${JOB_DEFAULT_MAX_ATTEMPTS:-3}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+  GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+  GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+  SLACK_OAUTH_CLIENT_ID: ${SLACK_OAUTH_CLIENT_ID:-}
+  SLACK_OAUTH_CLIENT_SECRET: ${SLACK_OAUTH_CLIENT_SECRET:-}
+  GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+  GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: nationagent-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning", "--appendonly", "yes"]
+    volumes:
+      - nationagent_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  nationagent:
+    build: .
+    image: nationagent:latest
+    container_name: nationagent
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      <<: *app-env
+      ENABLE_SCHEDULER: "true"          # cron-tick owner (exactly one instance)
+      RUN_WORKER_IN_WEB: "true"         # also process jobs in-process
+    volumes:
+      - nationagent_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Defaults: the nationagent container above runs both the HTTP server and the
+  # BullMQ worker in-process (RUN_WORKER_IN_WEB=true by default). For horizontal
+  # scaling, run additional replicas of the same image with:
+  #   ENABLE_SCHEDULER=false RUN_WORKER_IN_WEB=true
+  # and keep ENABLE_SCHEDULER=true on exactly one instance (the cron-tick owner).
+
+volumes:
+  nationagent_data:
+  nationagent_redis:

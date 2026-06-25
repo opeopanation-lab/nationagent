@@ -1,0 +1,26 @@
+{
+  "manifestVersion": 1,
+  "slug": "ipinfo",
+  "name": "IPInfo",
+  "tagline": "Look up IPs",
+  "description": "Free IP geolocation, ASN, hostname via ipinfo.io. No key required for low volume.",
+  "category": "Utility",
+  "icon": "🌐",
+  "color": "#0ea5e9",
+  "homepage": "https://ipinfo.io",
+  "config": [
+    { "key": "token", "label": "Token (optional)", "type": "password", "secret": true,
+      "help": "Higher quota with a free token from ipinfo.io" }
+  ],
+  "auth": { "type": "apiKey", "in": "query", "name": "token" },
+  "actions": [
+    {
+      "id": "lookup",
+      "label": "Look up an IP",
+      "inputs": [
+        { "key": "ip", "label": "IP address (leave blank for caller IP)", "type": "text", "placeholder": "8.8.8.8" }
+      ],
+      "request": { "method": "GET", "url": "https://ipinfo.io/{{ip}}/json" }
+    }
+  ]
+}

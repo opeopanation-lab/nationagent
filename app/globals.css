@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html, body { background: #0a0a0b; color: #e7e7ea; }
+body { font-feature-settings: "ss01","cv11"; }
+
+::selection { background: #7c5cff55; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #2a2a31; border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3a44; }
+
+@layer components {
+  .card {
+    @apply bg-panel border border-border rounded-xl;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium
+           border border-border bg-panel2 hover:bg-[#1d1d23] transition active:scale-[.98]
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply btn bg-brand text-brand-fg border-transparent hover:opacity-95;
+  }
+  .btn-ghost {
+    @apply btn bg-transparent border-transparent hover:bg-panel2;
+  }
+  .btn-danger {
+    @apply btn bg-transparent border-border text-err hover:bg-[#2a1414];
+  }
+  .input, .textarea, .select {
+    @apply w-full bg-panel2 border border-border rounded-lg px-3 py-2 text-sm text-ink
+           placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand/60
+           transition;
+  }
+  .label { @apply text-xs uppercase tracking-wider text-muted; }
+  .chip { @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs bg-panel2 border border-border text-muted; }
+  .chip-ok   { @apply chip text-ok border-ok/30 bg-ok/10; }
+  .chip-warn { @apply chip text-warn border-warn/30 bg-warn/10; }
+  .chip-err  { @apply chip text-err border-err/30 bg-err/10; }
+  .chip-brand{ @apply chip text-brand border-brand/30 bg-brand/10; }
+
+  .kbd { @apply px-1.5 py-0.5 text-[10px] rounded border border-border bg-panel2 text-muted font-mono; }
+}
+
+.skeleton { position: relative; overflow: hidden; background: #18181d; border-radius: 8px; }
+.skeleton::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, #ffffff0a, transparent);
+  animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* ─── Markdown body ─── */
+.markdown-body > *:first-child { margin-top: 0; }
+.markdown-body > *:last-child { margin-bottom: 0; }
+.markdown-body img { display: inline-block; }
+
+/* highlight.js dark theme (github-dark, inlined to avoid an extra CSS request) */
+.hljs { color: #e7e7ea; background: transparent; }
+.hljs-comment, .hljs-quote { color: #8b949e; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-subst { color: #ff7b72; }
+.hljs-number, .hljs-literal { color: #79c0ff; }
+.hljs-string, .hljs-doctag { color: #a5d6ff; }
+.hljs-title, .hljs-section, .hljs-selector-id { color: #d2a8ff; font-weight: 600; }
+.hljs-type, .hljs-class .hljs-title { color: #ffa657; }
+.hljs-tag, .hljs-name, .hljs-attribute { color: #7ee787; }
+.hljs-regexp, .hljs-link { color: #f2cc60; }
+.hljs-symbol, .hljs-bullet { color: #f2cc60; }
+.hljs-built_in, .hljs-builtin-name { color: #ffa657; }
+.hljs-meta { color: #8b949e; }
+.hljs-deletion { background: #67060c; color: #ffdcd7; }
+.hljs-addition { background: #033a16; color: #aff5b4; }
+.hljs-variable, .hljs-template-variable { color: #ffa657; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: bold; }
+.hljs-params { color: #e7e7ea; }
+.hljs-attr { color: #79c0ff; }

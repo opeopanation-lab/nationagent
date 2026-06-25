@@ -1,0 +1,47 @@
+# Netlify build + deploy config for NationAgent.
+#
+# The repo defaults to SQLite, which doesn't work on serverless (no shared
+# filesystem). On Netlify we REQUIRE DATABASE_URL to be a postgres:// URL
+# (set in the Netlify UI — Site settings → Environment variables → DATABASE_URL).
+# scripts/select-prisma-schema.mjs auto-switches the Prisma schema based on the
+# protocol, so as long as DATABASE_URL is Postgres, everything routes to the
+# postgres schema + migrations + pgvector backend.
+
+[build]
+  command = "npm run netlify:build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # Tell Next.js to NOT emit the standalone server output on Netlify (the
+  # plugin builds its own functions package from the .next folder).
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# Background workers, cron schedulers, BullMQ — none of these run on serverless.
+# We force them off via env so the app doesn't try to spin them up at module
+# load and either hang or crash a function invocation.
+#   ENABLE_SCHEDULER=false  → lib/scheduler.ts never starts the cron loop
+#   RUN_WORKER_IN_WEB=false → lib/queue.ts never starts the in-process worker
+# (Both are read in instrumentation.ts and lib/observability.ts.)
+[context.production.environment]
+  ENABLE_SCHEDULER  = "false"
+  RUN_WORKER_IN_WEB = "false"
+  NODE_ENV          = "production"
+
+[context.deploy-preview.environment]
+  ENABLE_SCHEDULER  = "false"
+  RUN_WORKER_IN_WEB = "false"
+
+# Make sure the well-known endpoint isn't trapped by Next.js routing oddities.
+[[redirects]]
+  from = "/.well-known/assetlinks.json"
+  to   = "/.well-known/assetlinks.json"
+  status = 200
+
+# Generous function timeout for slow first-cold-start Prisma queries.
+[functions]
+  node_bundler = "esbuild"
+  included_files = ["prisma/**", "node_modules/.prisma/**"]

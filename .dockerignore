@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.local
+*.log
+README.md
+docs
+.vscode
+.idea
+prisma/dev.db
+prisma/dev.db-journal
+Dockerfile
+docker-compose.yml
+.dockerignore
